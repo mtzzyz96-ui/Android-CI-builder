@@ -76,12 +76,16 @@ jobs:
     permissions:
       contents: write
 
-    env:
+     env:
       ARCH: arm64
       SUBARCH: arm64
+      CLANG_TRIPLE: aarch64-linux-gnu-
+      CROSS_COMPILE: aarch64-linux-gnu-
+      CROSS_COMPILE_ARM32: arm-linux-gnueabi-
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
+
 
     steps:
       - name: Checkout this repo
@@ -98,6 +102,16 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
+
+          export PATH="${{ github.workspace }}/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          export LLVM=1
+          export LLVM_IAS=1
+
           
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
