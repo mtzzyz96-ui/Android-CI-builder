@@ -68,24 +68,30 @@ on:
         type: choice
         options: ["basic", "full"]
 
-
 jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
       contents: write
-     
+
     env:
       ARCH: arm64
       SUBARCH: arm64
+      CC: clang
+      LD: ld.lld
+      AR: llvm-ar
+      NM: llvm-nm
+      OBJCOPY: llvm-objcopy
+      OBJDUMP: llvm-objdump
+      STRIP: llvm-strip
+      LLVM: "1"
       CLANG_TRIPLE: aarch64-linux-gnu-
       CROSS_COMPILE: aarch64-linux-gnu-
       CROSS_COMPILE_ARM32: arm-linux-gnueabi-
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-
 
     steps:
       - name: Checkout this repo
@@ -103,24 +109,16 @@ jobs:
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
 
-          export PATH="${{ github.workspace }}/clang/bin:$PATH"
-          export ARCH=arm64
-          export SUBARCH=arm64
-          export CLANG_TRIPLE=aarch64-linux-gnu-
-          export CROSS_COMPILE=aarch64-linux-gnu-
-          export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
-          export LLVM=1
-          export LLVM_IAS=1
+          echo "${{ github.workspace }}/clang/bin" >> "$GITHUB_PATH"
 
-          
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Making CI scripts executable"
           chmod +x ci/*.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Made CI scripts executable"
           else
@@ -138,15 +136,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: NetHunter Configuration Tests"
           bash ci/test_nethunter_config.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: NetHunter Configuration Tests"
           else
@@ -163,15 +161,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Install System Dependencies"
           bash ci/install_deps.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Install System Dependencies"
           else
@@ -198,15 +196,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Setup Proton Clang"
           bash ci/setup_proton_clang.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Setup Proton Clang"
           else
@@ -232,29 +230,25 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Clone Kernel (${{ inputs.kernel_source }}#${{ inputs.kernel_branch }})"
-          
-          # Create log directory FIRST, before any cleanup
+
           mkdir -p "$LOG_DIR"
-          
-          # Now remove kernel dir (log dir is already created, so we won't have race)
+
           if [ -d "${{ github.workspace }}/kernel" ]; then
             log "Kernel directory already exists, removing..."
             rm -rf "${{ github.workspace }}/kernel"
           fi
-          
-          # Recreate log directory after rm (in case it was removed)
+
           mkdir -p "$LOG_DIR"
-          
+
           bash ci/clone_kernel.sh "${{ inputs.kernel_source }}" "${{ inputs.kernel_branch }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
-          # Verify clone succeeded
+
           if [ $EXIT_CODE -eq 0 ] && [ -f "${{ github.workspace }}/kernel/Makefile" ]; then
             log_step "Completed: Clone Kernel"
             log "Kernel Makefile found at: ${{ github.workspace }}/kernel/Makefile"
@@ -264,7 +258,7 @@ jobs:
           else
             log_step "FAILED: Kernel clone (exit code: $EXIT_CODE)"
           fi
-          
+
           if [ $EXIT_CODE -ne 0 ]; then
             printf "[%s] ERROR: Kernel clone failed\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
             exit $EXIT_CODE
@@ -282,15 +276,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Telegram Build Start Notification"
           bash ci/telegram.sh start "${{ inputs.device }}" "${{ inputs.kernel_branch }}" "${{ inputs.defconfig }}" "" "" "" "${{ inputs.enable_custom_config }}" "${{ inputs.config_localversion }}" "${{ inputs.config_default_hostname }}" "${{ inputs.config_uname_override_string }}" "${{ inputs.config_cc_version_text }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Telegram Build Start Notification"
           else
@@ -306,12 +300,20 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
-          # Export env vars so subprocess can access them
+
+          export PATH="${{ github.workspace }}/clang/bin:$PATH"
+          export CC=clang
+          export LD=ld.lld
+          export AR=llvm-ar
+          export NM=llvm-nm
+          export OBJCOPY=llvm-objcopy
+          export OBJDUMP=llvm-objdump
+          export STRIP=llvm-strip
+          export LLVM=1
           export CUSTOM_CONFIG_ENABLED="${{ inputs.enable_custom_config }}"
           export CFG_LOCALVERSION="${{ inputs.config_localversion }}"
           export CFG_DEFAULT_HOSTNAME="${{ inputs.config_default_hostname }}"
@@ -319,22 +321,22 @@ jobs:
           export CFG_CC_VERSION_TEXT="${{ inputs.config_cc_version_text }}"
           export NETHUNTER_ENABLED="${{ inputs.enable_nethunter_config }}"
           export NETHUNTER_CONFIG_LEVEL="${{ inputs.nethunter_config_level }}"
-          
+
           log_step "Starting: Build Kernel (${{ inputs.defconfig }})"
           bash ci/build_kernel.sh "${{ inputs.defconfig }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
-           if [ $EXIT_CODE -eq 0 ]; then
-             echo "FIRST_BUILD_SUCCESS=true" >> "$GITHUB_ENV"
-             echo "SUCCESS=1" >> "$GITHUB_ENV"
-             log_step "Completed: Build Kernel"
-           else
-             echo "FIRST_BUILD_SUCCESS=false" >> "$GITHUB_ENV"
-             echo "SUCCESS=0" >> "$GITHUB_ENV"
-             log_step "FAILED: Build Kernel (exit code: $EXIT_CODE)"
-             printf "[%s] ERROR: Initial kernel build failed\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
-             exit $EXIT_CODE
-           fi
+
+          if [ $EXIT_CODE -eq 0 ]; then
+            echo "FIRST_BUILD_SUCCESS=true" >> "$GITHUB_ENV"
+            echo "SUCCESS=1" >> "$GITHUB_ENV"
+            log_step "Completed: Build Kernel"
+          else
+            echo "FIRST_BUILD_SUCCESS=false" >> "$GITHUB_ENV"
+            echo "SUCCESS=0" >> "$GITHUB_ENV"
+            log_step "FAILED: Build Kernel (exit code: $EXIT_CODE)"
+            printf "[%s] ERROR: Initial kernel build failed\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
+            exit $EXIT_CODE
+          fi
 
       - name: Patch unsupported Polly flags (on build failure)
         if: env.FIRST_BUILD_SUCCESS == 'false'
@@ -345,15 +347,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Patch Polly Flags"
           bash ci/patch_polly.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Patch Polly Flags"
           else
@@ -372,12 +374,20 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
-          # Export env vars so subprocess can access them
+
+          export PATH="${{ github.workspace }}/clang/bin:$PATH"
+          export CC=clang
+          export LD=ld.lld
+          export AR=llvm-ar
+          export NM=llvm-nm
+          export OBJCOPY=llvm-objcopy
+          export OBJDUMP=llvm-objdump
+          export STRIP=llvm-strip
+          export LLVM=1
           export CUSTOM_CONFIG_ENABLED="${{ inputs.enable_custom_config }}"
           export CFG_LOCALVERSION="${{ inputs.config_localversion }}"
           export CFG_DEFAULT_HOSTNAME="${{ inputs.config_default_hostname }}"
@@ -385,20 +395,20 @@ jobs:
           export CFG_CC_VERSION_TEXT="${{ inputs.config_cc_version_text }}"
           export NETHUNTER_ENABLED="${{ inputs.enable_nethunter_config }}"
           export NETHUNTER_CONFIG_LEVEL="${{ inputs.nethunter_config_level }}"
-          
+
           log_step "Starting: Retry Build Kernel"
           bash ci/build_kernel.sh "${{ inputs.defconfig }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
-           if [ $EXIT_CODE -eq 0 ]; then
-             echo "SUCCESS=1" >> "$GITHUB_ENV"
-             log_step "Completed: Retry Build Kernel"
-           else
-             echo "SUCCESS=0" >> "$GITHUB_ENV"
-             log_step "FAILED: Retry Build Kernel (exit code: $EXIT_CODE)"
-             printf "[%s] ERROR: Retry build failed\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
-             exit $EXIT_CODE
-           fi
+
+          if [ $EXIT_CODE -eq 0 ]; then
+            echo "SUCCESS=1" >> "$GITHUB_ENV"
+            log_step "Completed: Retry Build Kernel"
+          else
+            echo "SUCCESS=0" >> "$GITHUB_ENV"
+            log_step "FAILED: Retry Build Kernel (exit code: $EXIT_CODE)"
+            printf "[%s] ERROR: Retry build failed\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
+            exit $EXIT_CODE
+          fi
 
       - name: Detect GKI
         shell: bash
@@ -408,15 +418,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Detect GKI"
           bash ci/detect_gki.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Detect GKI"
           else
@@ -435,15 +445,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Verify NetHunter Configuration"
           bash ci/verify_nethunter_config.sh "${{ inputs.nethunter_config_level }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 1 ]; then
             log_step "CRITICAL: Missing required NetHunter configs"
             printf "[%s] ERROR: Critical NetHunter configs missing\n\nFULL OUTPUT:\n%s\n" "$(ts)" "$(cat "$LOG_FILE")" >> "$ERR_FILE"
@@ -463,15 +473,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Ensure AnyKernel3"
           bash ci/ensure_anykernel_core.sh 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Ensure AnyKernel3"
           else
@@ -492,15 +502,15 @@ jobs:
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
           mkdir -p "$LOG_DIR"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Package AnyKernel ZIP (${{ inputs.device }})"
           bash ci/package_anykernel.sh "${{ inputs.device }}" 2>&1 | tee -a "$LOG_FILE"
           EXIT_CODE=${PIPESTATUS[0]:-$?}
-          
+
           if [ $EXIT_CODE -eq 0 ]; then
             log_step "Completed: Package AnyKernel ZIP"
           else
@@ -555,14 +565,14 @@ jobs:
           LOG_DIR="${{ github.workspace }}/kernel"
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Telegram Success Notification"
           bash ci/telegram.sh success "${{ inputs.device }}" 2>&1 | tee -a "$LOG_FILE"
-          
+
           upload_log_telegram() {
             local file="$1"
             local caption="$2"
@@ -579,10 +589,10 @@ jobs:
                 -F caption="${caption}" || true
             fi
           }
-          
+
           upload_log_telegram "$LOG_FILE" "Build successful! Full build log."
           upload_log_telegram "$ERR_FILE" "Errors/Warnings log (if any)"
-          
+
           log_step "Completed: Telegram Success Notification"
 
       - name: Telegram Failure
@@ -596,14 +606,14 @@ jobs:
           LOG_DIR="${{ github.workspace }}/kernel"
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
           log_step() { printf "[%s] [STEP] %s\n" "$(ts)" "$*" | tee -a "$LOG_FILE"; }
-          
+
           log_step "Starting: Telegram Failure Notification"
           bash ci/telegram.sh failure "${{ inputs.device }}" 2>&1 | tee -a "$LOG_FILE"
-          
+
           upload_log_telegram() {
             local file="$1"
             local caption="$2"
@@ -620,10 +630,10 @@ jobs:
                 -F caption="${caption}" || true
             fi
           }
-          
+
           upload_log_telegram "$LOG_FILE" "Build failed! Full build log."
           upload_log_telegram "$ERR_FILE" "Error log"
-          
+
           log_step "Completed: Telegram Failure Notification"
 
       - name: Mark workflow status
@@ -633,10 +643,10 @@ jobs:
           LOG_DIR="${{ github.workspace }}/kernel"
           LOG_FILE="$LOG_DIR/build.log"
           ERR_FILE="$LOG_DIR/error.log"
-          
+
           ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
           log() { printf "[%s] %s\n" "$(ts)" "$*"; }
-          
+
           if [ "${{ env.SUCCESS }}" == "1" ]; then
             echo "✅ Kernel build completed successfully"
             log "BUILD SUCCESS"
