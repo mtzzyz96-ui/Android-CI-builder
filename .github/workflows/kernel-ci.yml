@@ -75,8 +75,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
-
-     env:
+     
+    env:
       ARCH: arm64
       SUBARCH: arm64
       CLANG_TRIPLE: aarch64-linux-gnu-
