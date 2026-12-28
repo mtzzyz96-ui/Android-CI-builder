@@ -152,7 +152,7 @@ set_kcfg_bool() {
       grep -q "^CONFIG_${key}=y" out/.config 2>/dev/null || printf "CONFIG_%s=y\n" "$key" >> out/.config
     else
       sed -i "/^CONFIG_${key}=y$/d;/^CONFIG_${key}=m$/d" out/.config 2>/dev/null || true
-      grep -q "^# CONFIG_${key} is not set" out/.config 2>/dev/null || printf "# CONFIG_%s is not set\n" "$key" >> out/.config
+      grep -q "^# CONFIG_${key} is not set" out/.config 2>/dev/null || printf "# CONFIG_${key} is not set\n" >> out/.config
     fi
   fi
 }
@@ -251,6 +251,9 @@ apply_nethunter_config() {
         yes "" 2>/dev/null | make O=out oldconfig 2>&1 | tee -a "$LOG" || true
       fi
     fi
+
+    # Resolve duplicate HTC symbols between ath9k_htc and qcacld-3.0
+    set_kcfg_bool ATH9K_HTC n
   else
     printf "Warning: NetHunter config script not found at %s/ci/apply_nethunter_config.sh\n" "$GITHUB_WORKSPACE" | tee -a "$LOG"
     return 0
